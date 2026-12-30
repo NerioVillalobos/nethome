@@ -1,5 +1,6 @@
 """Read-only Google Cast discovery, with a privacy-safe result."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import sleep
 from typing import Protocol
@@ -18,10 +19,10 @@ class DiscoveryReport:
     nest_minis_found: int
 
 
-def summarize(devices: list[CastMetadata], name: str | None) -> DiscoveryReport:
-    """Return counts only; do not return device identities or network information."""
+def matching_devices(devices: list[CastMetadata], name: str | None) -> list[CastMetadata]:
+    """Select only Nest Mini metadata; never expose it as a public result."""
     accepted_models = {"nest mini", "google nest mini"}
-    matches = [
+    return [
         device
         for device in devices
         if (device.model_name or "").strip().casefold() in accepted_models
@@ -30,11 +31,16 @@ def summarize(devices: list[CastMetadata], name: str | None) -> DiscoveryReport:
             or (device.friendly_name or "").strip().casefold() == name.casefold()
         )
     ]
-    return DiscoveryReport(len(devices), len(matches))
 
 
-def discover(settings: Settings) -> DiscoveryReport:
-    """Observe Cast metadata; never create a Cast control session or change a device."""
+def summarize(devices: list[CastMetadata], name: str | None) -> DiscoveryReport:
+    """Return counts only; do not return device identities or network information."""
+    return DiscoveryReport(len(devices), len(matching_devices(devices, name)))
+
+
+@contextmanager
+def browsing(settings: Settings):
+    """Keep local discovery alive while a caller inspects or connects to metadata."""
     from pychromecast.discovery import CastBrowser, SimpleCastListener, create_zeroconf
 
     # A known host avoids broad mDNS discovery, useful when multicast is unavailable.
@@ -50,6 +56,7 @@ def discover(settings: Settings) -> DiscoveryReport:
         browser.start_discovery()
         started = True
         sleep(settings.discovery_timeout)
+        yield browser
     finally:
         if started:
             browser.stop_discovery()
@@ -60,4 +67,9 @@ def discover(settings: Settings) -> DiscoveryReport:
             except RuntimeError:
                 if zeroconf is not None:
                     zeroconf.close()
-    return summarize(list(browser.devices.values()), settings.device_name)
+
+
+def discover(settings: Settings) -> DiscoveryReport:
+    """Observe Cast metadata without opening a control session."""
+    with browsing(settings) as browser:
+        return summarize(list(browser.devices.copy().values()), settings.device_name)
