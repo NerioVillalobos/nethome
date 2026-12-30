@@ -6,7 +6,10 @@
 - Use generic placeholders or generated test values; keep real settings in an
   ignored local .env. Never read or print populated secrets for troubleshooting.
 - Keep discovery local and read-only. Do not change volume, playback, network,
-  firmware, assistant settings, firewall or router configuration in this phase.
+  firmware, assistant settings, firewall or router configuration in phases 1–2.
+- The phase 2 API is authenticated and loopback-only; it exposes read-only
+  status and discovery. Never expose it remotely or add mutations without
+  a separate explicit approval and security review.
 - Do not perform real hardware or network discovery in automated tests or CI.
   Mock PyChromecast; unit tests must be runnable without a device.
 - Prefer small, reviewable changes. Preserve the existing MIT license.
