@@ -7,9 +7,12 @@
   ignored local .env. Never read or print populated secrets for troubleshooting.
 - Keep discovery local and read-only. Do not change volume, playback, network,
   firmware, assistant settings, firewall or router configuration in phases 1–2.
-- The phase 2 API is authenticated and loopback-only; it exposes read-only
-  status and discovery. Never expose it remotely or add mutations without
-  a separate explicit approval and security review.
+- The API is authenticated and loopback-only. Phase 3 introduces explicit
+  opt-in volume, mute and existing Cast media session operations only.
+  Require NERHOME_ALLOW_DEVICE_CONTROL=true before opening a control session,
+  and reject ambiguous devices. Never execute physical mutations in automated
+  tests. Do not add arbitrary playback, remote access, network or firmware
+  changes without a separate review and explicit approval.
 - Do not perform real hardware or network discovery in automated tests or CI.
   Mock PyChromecast; unit tests must be runnable without a device.
 - Prefer small, reviewable changes. Preserve the existing MIT license.
