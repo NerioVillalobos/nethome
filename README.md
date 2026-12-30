@@ -3,12 +3,15 @@
 Privacy-first smart home platform, starting with Google Nest Mini discovery.
 Designed for future ChatGPT GPT Actions / REST and Codex MCP adapters.
 
-## Phase 1 — local, read-only discovery
+## Phases 1–2 — local, read-only discovery and status
 
 NerHome uses [PyChromecast](https://github.com/home-assistant-libs/pychromecast)
 to observe Cast metadata by mDNS or an explicitly configured private host.
-There is no control session, playback, volume change, firmware modification,
-remote API, MCP server or telemetry in this initial phase.
+Discovery itself does not connect to the receiver. The status command opens
+a temporary Cast session only to read receiver and supported media metadata.
+No playback, volume change, firmware modification, remote API, MCP server or
+telemetry is implemented. A separately started, authenticated loopback API
+provides the same read-only operations.
 
 ### Quick start (Windows PowerShell)
 
@@ -40,6 +43,46 @@ can prevent mDNS discovery; try native Windows on the same trusted network
 before changing any network configuration. The discovery window is not a
 strict total runtime deadline because library startup/cleanup can take time.
 
+### Read-only status
+
+Update to the latest project files and reinstall the package, then run:
+
+```powershell
+.\.venv\Scripts\python.exe -m nerhome.cli status
+```
+
+A unique Nest Mini must match. If several match, configure the exact device
+label or known host in your ignored .env. Output includes connection status,
+volume percentage, mute, whether an application is active and a known playback
+state if the media channel reports it. Otherwise playback is UNKNOWN. No app
+names, titles, IPs, MACs or identifiers are returned.
+
+### Optional authenticated local API (PowerShell)
+
+With the virtual environment installed, generate a fresh token in memory,
+start the server as a child of the same PowerShell session and query it:
+
+```powershell
+$env:NERHOME_API_TOKEN = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+$server = Start-Process -FilePath ".\.venv\Scripts\python.exe" -ArgumentList "-m", "nerhome.cli", "serve" -PassThru -NoNewWindow
+try {
+    Start-Sleep -Seconds 2
+    $headers = @{ Authorization = "Bearer $env:NERHOME_API_TOKEN" }
+    Invoke-RestMethod -Uri "http://127.0.0.1:8765/health" -Headers $headers
+    Invoke-RestMethod -Uri "http://127.0.0.1:8765/v1/status" -Headers $headers
+} finally {
+    if (-not $server.HasExited) { Stop-Process -Id $server.Id }
+    Remove-Item Env:NERHOME_API_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+All routes require Bearer authentication, including /health,
+/v1/discover, /v1/status and /openapi.json (the authenticated OpenAPI contract).
+The listener binds exclusively to IPv4 loopback on port 8765. It has no write
+routes and no CORS configuration, proxy support or remote access. Do not expose
+it via a public tunnel or router. The future ChatGPT Actions endpoint will
+require a separate, authenticated HTTPS design and approval.
+
 ### Development
 
 In the activated virtual environment:
@@ -57,9 +100,9 @@ cannot reliably detect arbitrary SSIDs, device labels or all secrets.
 
 ### Roadmap
 
-1. Local read-only discovery (this phase).
-2. Explicitly authorized read-only status and later device control.
-3. Authenticated REST API and ChatGPT GPT Actions, subject to account support.
+1. Local read-only discovery (phase 1, physically validated).
+2. Read-only status and authenticated loopback REST API (phase 2).
+3. Explicitly authorized device control and ChatGPT GPT Actions, subject to account support.
 4. MCP adapter for Codex and compatible ChatGPT accounts.
 5. Optional secure remote access, disabled by default; no router port
    forwarding or public Cast endpoint.
