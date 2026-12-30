@@ -37,6 +37,7 @@ class Settings:
     device_name: str | None = field(default=None, repr=False)
     device_host: str | None = field(default=None, repr=False)
     discovery_timeout: int = 5
+    api_token: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(
@@ -55,4 +56,5 @@ class Settings:
             raise ConfigurationError("Discovery timeout must be an integer from 1 to 30.") from None
         if not 1 <= timeout <= 30:
             raise ConfigurationError("Discovery timeout must be between 1 and 30 seconds.")
-        return cls(name or None, _local_host(host) if host else None, timeout)
+        token = (values.get("NERHOME_API_TOKEN") or "").strip()
+        return cls(name or None, _local_host(host) if host else None, timeout, token or None)
