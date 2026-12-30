@@ -3,15 +3,16 @@
 Privacy-first smart home platform, starting with Google Nest Mini discovery.
 Designed for future ChatGPT GPT Actions / REST and Codex MCP adapters.
 
-## Phases 1–2 — local, read-only discovery and status
+## Phases 1–3 — local discovery, status and opt-in control
 
 NerHome uses [PyChromecast](https://github.com/home-assistant-libs/pychromecast)
 to observe Cast metadata by mDNS or an explicitly configured private host.
 Discovery itself does not connect to the receiver. The status command opens
 a temporary Cast session only to read receiver and supported media metadata.
-No playback, volume change, firmware modification, remote API, MCP server or
-telemetry is implemented. A separately started, authenticated loopback API
-provides the same read-only operations.
+Volume, mute, pause, resume and stop of existing media sessions are available
+only after explicit local opt-in. No new media playback, firmware modification,
+remote API, MCP server or telemetry is implemented. A separately started,
+authenticated loopback API exposes read and opt-in control operations.
 
 ### Quick start (Windows PowerShell)
 
@@ -21,7 +22,7 @@ as your speaker. Run commands from the repository root.
 ```powershell
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m nerhome.cli discover
 ```
 
@@ -57,6 +58,36 @@ volume percentage, mute, whether an application is active and a known playback
 state if the media channel reports it. Otherwise playback is UNKNOWN. No app
 names, titles, IPs, MACs or identifiers are returned.
 
+### Reversible physical volume test (PowerShell)
+
+Update the existing branch, reinstall the package, and check the current
+status first. A unique Nest Mini must match. If the current volume is at
+least 30%, run the following command with temporary process-level opt-in.
+Keep other controllers idle during the test.
+
+```powershell
+$env:NERHOME_ALLOW_DEVICE_CONTROL = "true"
+try {
+    .\.venv\Scripts\python.exe -m nerhome.cli test-volume 30
+} finally {
+    $env:NERHOME_ALLOW_DEVICE_CONTROL = "false"
+}
+```
+
+The test refuses to increase volume, reads the original level, lowers it,
+reads it back and attempts to restore the original level and mute state in
+a finally block. A result with restored=true means a read-back confirmed
+restoration within one percentage point. A power failure, forced termination,
+lost connection or another controller may prevent restoration. If warned,
+check the physical speaker or Google Home and restore it manually.
+
+With control explicitly enabled, normal CLI commands are set-volume 30,
+mute, unmute, pause, resume and stop. Media commands only operate on an
+existing Cast media session and do not launch an app. Resume requires a
+paused session. A command acknowledgement is distinct from verification;
+check verified in the result. A media-state verification failure yields
+exit code 5.
+
 ### Optional authenticated local API (PowerShell)
 
 With the virtual environment installed, generate a fresh token in memory,
@@ -78,8 +109,15 @@ try {
 
 All routes require Bearer authentication, including /health,
 /v1/discover, /v1/status and /openapi.json (the authenticated OpenAPI contract).
-The listener binds exclusively to IPv4 loopback on port 8765. It has no write
-routes and no CORS configuration, proxy support or remote access. Do not expose
+The listener binds exclusively to IPv4 loopback on port 8765. Mutations
+require both authentication and the explicit control flag, and are serialized
+with other API device queries:
+
+- POST /v1/volume — strict integer percent in JSON (0–100).
+- POST /v1/mute — strict boolean muted in JSON.
+- POST /v1/media/pause, /v1/media/resume and /v1/media/stop — existing session only.
+
+There is no CORS configuration, proxy support or remote access. Do not expose
 it via a public tunnel or router. The future ChatGPT Actions endpoint will
 require a separate, authenticated HTTPS design and approval.
 
@@ -101,10 +139,11 @@ cannot reliably detect arbitrary SSIDs, device labels or all secrets.
 ### Roadmap
 
 1. Local read-only discovery (phase 1, physically validated).
-2. Read-only status and authenticated loopback REST API (phase 2).
-3. Explicitly authorized device control and ChatGPT GPT Actions, subject to account support.
-4. MCP adapter for Codex and compatible ChatGPT accounts.
-5. Optional secure remote access, disabled by default; no router port
+2. Read-only status and authenticated loopback REST API (phase 2, physically validated).
+3. Explicitly enabled control (phase 3; physical writes pending validation).
+4. Text-to-speech and authenticated ChatGPT GPT Actions, subject to account support.
+5. MCP adapter for Codex and compatible ChatGPT accounts.
+6. Optional secure remote access, disabled by default; no router port
    forwarding or public Cast endpoint.
 
 See [SECURITY.md](SECURITY.md) for security boundaries.
