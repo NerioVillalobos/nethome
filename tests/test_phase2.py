@@ -119,11 +119,11 @@ class ApiTests(unittest.TestCase):
         r = self.client.get("/v1/status", headers=self.headers)
         self.assertEqual(r.status_code, 409)
 
-    def test_no_mutations_and_schema_authenticated(self):
+    def test_mutations_disabled_and_schema_authenticated(self):
         self.assertEqual(self.client.get("/openapi.json").status_code, 401)
         schema = self.client.get("/openapi.json", headers=self.headers).json()
-        self.assertEqual(set(schema["paths"]), {"/health", "/v1/discover", "/v1/status"})
-        self.assertEqual(self.client.post("/v1/volume", headers=self.headers).status_code, 404)
+        self.assertTrue({"/health", "/v1/discover", "/v1/status", "/v1/volume", "/v1/mute"} <= set(schema["paths"]))
+        self.assertEqual(self.client.post("/v1/volume", headers=self.headers, json={"percent": 30}).status_code, 403)
         self.assertEqual(self.client.post("/v1/status", headers=self.headers).status_code, 405)
 
     @patch("uvicorn.run")
