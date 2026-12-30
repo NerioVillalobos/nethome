@@ -38,6 +38,7 @@ class Settings:
     device_host: str | None = field(default=None, repr=False)
     discovery_timeout: int = 5
     api_token: str | None = field(default=None, repr=False)
+    allow_device_control: bool = False
 
     @classmethod
     def from_env(
@@ -57,4 +58,8 @@ class Settings:
         if not 1 <= timeout <= 30:
             raise ConfigurationError("Discovery timeout must be between 1 and 30 seconds.")
         token = (values.get("NERHOME_API_TOKEN") or "").strip()
-        return cls(name or None, _local_host(host) if host else None, timeout, token or None)
+        raw_control = (values.get("NERHOME_ALLOW_DEVICE_CONTROL", "false") or "").strip().lower()
+        if raw_control not in {"true", "false"}:
+            raise ConfigurationError("NERHOME_ALLOW_DEVICE_CONTROL must be true or false.")
+        return cls(name or None, _local_host(host) if host else None, timeout, token or None,
+                   raw_control == "true")
