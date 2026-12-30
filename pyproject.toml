@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nerhome"
-version = "0.2.0"
+version = "0.3.0"
 description = "Privacy-first local discovery for smart home integrations"
 readme = "README.md"
 requires-python = ">=3.11"
