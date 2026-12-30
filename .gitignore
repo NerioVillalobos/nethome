@@ -221,3 +221,26 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# NerHome private installation data (never commit)
+.env.*
+!.env.example
+.envrc.*
+config/local/
+config/local.*
+config/*.local.*
+secrets/
+inventory/
+logs/
+data/private/
+.runtime/
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.kdbx
+*.sqlite
+*.sqlite3
+*.db
