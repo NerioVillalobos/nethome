@@ -1,5 +1,6 @@
-"""Read-only Cast receiver status. No device commands are exposed."""
+"""Cast receiver status and single-device session lifecycle."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from math import isfinite
 from threading import Event
@@ -74,8 +75,9 @@ def _snapshot(cast) -> DeviceStatus:
     )
 
 
-def get_status(settings: Settings) -> DeviceStatus:
-    """Connect to exactly one matching receiver, read status, then disconnect."""
+@contextmanager
+def receiver_session(settings: Settings):
+    """Connect to exactly one matching receiver and always disconnect."""
     from pychromecast import get_chromecast_from_cast_info
 
     with browsing(settings) as browser:
@@ -89,7 +91,7 @@ def get_status(settings: Settings) -> DeviceStatus:
         )
         try:
             cast.wait(timeout=CONNECTION_TIMEOUT)
-            return _snapshot(cast)
+            yield cast
         finally:
             # If thread startup itself failed, disconnect may raise RuntimeError.
             # Do not expose or log third-party diagnostics containing local identifiers.
@@ -97,3 +99,9 @@ def get_status(settings: Settings) -> DeviceStatus:
                 cast.disconnect(timeout=CONNECTION_TIMEOUT)
             except RuntimeError:
                 pass
+
+
+def get_status(settings: Settings) -> DeviceStatus:
+    """Read the receiver without issuing a mutation."""
+    with receiver_session(settings) as cast:
+        return _snapshot(cast)
