@@ -1,0 +1,14 @@
+title = "NerHome privacy checks"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "nerhome-private-ipv4"
+description = "Potential private IPv4 address"
+regex = '''\b(?:10\.[0-9]{1,3}|172\.(?:1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9]{1,3}\.[0-9]{1,3}\b'''
+
+[[rules]]
+id = "nerhome-mac-address"
+description = "Potential MAC address"
+regex = '''(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b|\b(?:[0-9a-f]{2}-){5}[0-9a-f]{2}\b'''
