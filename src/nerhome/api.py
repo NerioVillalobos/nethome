@@ -1,17 +1,31 @@
-"""Authenticated loopback API; status and discovery only."""
+"""Authenticated loopback API; mutations require explicit local opt-in."""
 
 from dataclasses import asdict
 from hmac import compare_digest
 from threading import Lock
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from .config import ConfigurationError, Settings
 from .controller import DeviceStatus, DeviceUnavailable, get_status
 from .discovery import DiscoveryReport, discover
+from .control import ControlDisabled, ControlResult, ControlUnconfirmed, media_command, require_control, set_muted, set_volume
 
 PORT = 8765
+
+
+class VolumeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    percent: StrictInt = Field(ge=0, le=100)
+
+
+class MuteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    muted: StrictBool
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -29,9 +43,15 @@ def create_app(settings: Settings) -> FastAPI:
         ):
             raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
 
+    def control_enabled() -> None:
+        try:
+            require_control(settings)
+        except ControlDisabled as exc:
+            raise HTTPException(403, str(exc)) from None
+
     app = FastAPI(
         title="NerHome local API",
-        version="0.2.0",
+        version="0.3.0",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -45,11 +65,19 @@ def create_app(settings: Settings) -> FastAPI:
         result.headers["Cache-Control"] = "no-store"
         return result
 
-    def read(operation):
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        return JSONResponse({"detail": "Invalid request body."}, status_code=422)
+
+    def execute(operation, *args):
         if not busy.acquire(blocking=False):
             raise HTTPException(409, "Another local device query is in progress.")
         try:
-            return asdict(operation(settings))
+            return asdict(operation(settings, *args))
+        except ControlDisabled as exc:
+            raise HTTPException(403, str(exc)) from None
+        except ControlUnconfirmed as exc:
+            raise HTTPException(503, str(exc)) from None
         except DeviceUnavailable as exc:
             raise HTTPException(409, str(exc)) from None
         except Exception:
@@ -59,15 +87,35 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get("/health")
     def health():
-        return {"service": "nerhome", "mode": "read-only"}
+        return {"service": "nerhome", "mode": "control-enabled" if settings.allow_device_control else "read-only"}
 
     @app.get("/v1/discover", response_model=DiscoveryReport)
     def discovery():
-        return read(discover)
+        return execute(discover)
 
     @app.get("/v1/status", response_model=DeviceStatus)
     def status():
-        return read(get_status)
+        return execute(get_status)
+
+    @app.post("/v1/volume", response_model=ControlResult, dependencies=[Depends(control_enabled)])
+    def volume(body: VolumeRequest):
+        return execute(set_volume, body.percent)
+
+    @app.post("/v1/mute", response_model=ControlResult, dependencies=[Depends(control_enabled)])
+    def mute(body: MuteRequest):
+        return execute(set_muted, body.muted)
+
+    @app.post("/v1/media/pause", response_model=ControlResult, dependencies=[Depends(control_enabled)])
+    def pause():
+        return execute(media_command, "pause")
+
+    @app.post("/v1/media/resume", response_model=ControlResult, dependencies=[Depends(control_enabled)])
+    def resume():
+        return execute(media_command, "resume")
+
+    @app.post("/v1/media/stop", response_model=ControlResult, dependencies=[Depends(control_enabled)])
+    def stop():
+        return execute(media_command, "stop")
 
     @app.get("/openapi.json", include_in_schema=False)
     def schema():
